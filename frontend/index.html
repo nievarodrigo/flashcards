@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlashCards</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0d0d; --surface: #161616; --surface2: #1f1f1f;
+    --border: #2a2a2a; --accent: #e8c547; --accent2: #c4a832;
+    --text: #f0ede6; --text-muted: #7a7570; --red: #e05a5a; --green: #5ae08a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 999; opacity: 0.4;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  }
+  header { padding: 2rem 3rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .logo { font-family: 'Playfair Display', serif; font-size: 1.6rem; letter-spacing: -0.02em; }
+  .logo span { color: var(--accent); }
+  .header-stats { font-size: 0.75rem; color: var(--text-muted); letter-spacing: 0.1em; }
+  nav { display: flex; gap: 0.25rem; padding: 1rem 3rem; border-bottom: 1px solid var(--border); }
+  .tab { padding: 0.5rem 1.2rem; border: 1px solid transparent; background: none; color: var(--text-muted); font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em; cursor: pointer; transition: all 0.2s; text-transform: uppercase; }
+  .tab:hover { color: var(--text); border-color: var(--border); }
+  .tab.active { color: var(--accent); border-color: var(--accent); background: rgba(232,197,71,0.05); }
+  main { padding: 3rem; max-width: 900px; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; } }
+
+  /* STUDY */
+  .deck-selector { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 2rem; }
+  .deck-btn { padding: 0.4rem 1rem; border: 1px solid var(--border); background: none; color: var(--text-muted); font-family: 'DM Mono', monospace; font-size: 0.7rem; cursor: pointer; transition: all 0.2s; border-radius: 2px; }
+  .deck-btn:hover, .deck-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(232,197,71,0.05); }
+  .progress-bar { width: 100%; height: 2px; background: var(--border); margin-bottom: 3rem; position: relative; }
+  .progress-fill { height: 100%; background: var(--accent); transition: width 0.4s ease; }
+  .progress-label { position: absolute; right: 0; top: 8px; font-size: 0.65rem; color: var(--text-muted); letter-spacing: 0.1em; }
+  .card-scene { perspective: 1200px; height: 320px; cursor: pointer; user-select: none; margin-bottom: 2.5rem; }
+  .card-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4,0,0.2,1); }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .card-face { position: absolute; inset: 0; backface-visibility: hidden; border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem; border-radius: 4px; }
+  .card-face::before { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(232,197,71,0.03) 0%, transparent 60%); pointer-events: none; }
+  .card-back { transform: rotateY(180deg); background: var(--surface2); }
+  .card-label { font-size: 0.65rem; letter-spacing: 0.15em; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1.5rem; border: 1px solid var(--border); padding: 0.2rem 0.6rem; }
+  .card-content { font-family: 'Playfair Display', serif; font-size: 2rem; text-align: center; line-height: 1.3; }
+  .card-back .card-content { color: var(--accent); }
+  .card-hint { position: absolute; bottom: 1rem; font-size: 0.6rem; color: var(--text-muted); letter-spacing: 0.1em; }
+  .no-cards { text-align: center; padding: 5rem 2rem; color: var(--text-muted); font-size: 0.85rem; }
+  .study-actions { display: flex; gap: 1rem; justify-content: center; }
+  .action-btn { padding: 0.8rem 2rem; border: 1px solid; background: none; font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: all 0.2s; border-radius: 2px; }
+  .btn-wrong { border-color: var(--red); color: var(--red); }
+  .btn-wrong:hover { background: rgba(224,90,90,0.1); }
+  .btn-right { border-color: var(--green); color: var(--green); }
+  .btn-right:hover { background: rgba(90,224,138,0.1); }
+  .btn-flip { border-color: var(--border); color: var(--text-muted); }
+  .btn-flip:hover { border-color: var(--accent); color: var(--accent); }
+  .session-done { text-align: center; padding: 3rem; }
+  .session-done h2 { font-family: 'Playfair Display', serif; font-size: 2.5rem; color: var(--accent); margin-bottom: 1rem; }
+  .session-score { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 2rem; }
+
+  /* ADD */
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+  .form-group { display: flex; flex-direction: column; gap: 0.5rem; }
+  label { font-size: 0.65rem; letter-spacing: 0.12em; color: var(--text-muted); text-transform: uppercase; }
+  input, textarea, select { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.9rem; padding: 0.75rem 1rem; outline: none; transition: border-color 0.2s; border-radius: 2px; resize: none; }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  select option { background: var(--surface2); }
+  .btn-primary { padding: 0.85rem 2rem; background: var(--accent); color: #0d0d0d; border: none; font-family: 'DM Mono', monospace; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: background 0.2s; border-radius: 2px; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-secondary { padding: 0.85rem 2rem; background: none; color: var(--text-muted); border: 1px solid var(--border); font-family: 'DM Mono', monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; transition: all 0.2s; border-radius: 2px; }
+  .btn-secondary:hover { border-color: var(--text-muted); color: var(--text); }
+  .new-deck-row { display: flex; gap: 0.75rem; align-items: flex-end; margin-top: 0.5rem; }
+  .new-deck-row input { flex: 1; }
+
+  /* LIST */
+  .list-controls { display: flex; gap: 1rem; margin-bottom: 2rem; align-items: center; }
+  .list-controls input { flex: 1; }
+  .cards-list { display: flex; flex-direction: column; gap: 0.5rem; }
+  .card-item { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 1rem; align-items: center; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 2px; transition: background 0.2s; }
+  .card-item:hover { background: var(--surface2); }
+  .card-item-front { font-size: 0.85rem; }
+  .card-item-back { font-size: 0.85rem; color: var(--accent); }
+  .card-deck-tag { font-size: 0.6rem; letter-spacing: 0.1em; color: var(--text-muted); border: 1px solid var(--border); padding: 0.15rem 0.4rem; white-space: nowrap; }
+  .btn-delete { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.2rem; padding: 0.2rem; transition: color 0.2s; }
+  .btn-delete:hover { color: var(--red); }
+  .empty-state { text-align: center; padding: 4rem 2rem; color: var(--text-muted); font-size: 0.8rem; }
+
+  .loading { text-align: center; padding: 3rem; color: var(--text-muted); font-size: 0.8rem; letter-spacing: 0.1em; }
+  .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--surface2); border: 1px solid var(--accent); color: var(--accent); padding: 0.75rem 1.5rem; font-size: 0.75rem; letter-spacing: 0.08em; border-radius: 2px; opacity: 0; transform: translateY(10px); transition: all 0.3s; pointer-events: none; z-index: 1000; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { border-color: var(--red); color: var(--red); }
+
+  @media (max-width: 600px) {
+    header, nav, main { padding-left: 1.5rem; padding-right: 1.5rem; }
+    .form-row { grid-template-columns: 1fr; }
+    .card-content { font-size: 1.4rem; }
+    .card-item { grid-template-columns: 1fr auto auto; }
+    .card-item-back { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">flash<span>.</span>cards</div>
+  <div class="header-stats" id="headerStats">cargando...</div>
+</header>
+
+<nav>
+  <button class="tab active" onclick="switchView('study', this)">[ estudiar ]</button>
+  <button class="tab" onclick="switchView('add', this)">[ agregar ]</button>
+  <button class="tab" onclick="switchView('list', this)">[ mis tarjetas ]</button>
+</nav>
+
+<main>
+  <!-- STUDY -->
+  <div class="view active" id="view-study">
+    <div class="deck-selector" id="deckSelector"></div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      <span class="progress-label" id="progressLabel">0 / 0</span>
+    </div>
+    <div id="studyArea"><div class="loading">cargando...</div></div>
+  </div>
+
+  <!-- ADD -->
+  <div class="view" id="view-add">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Frente (concepto)</label>
+        <textarea id="inputFront" rows="3" placeholder="ej: Photosynthesis"></textarea>
+      </div>
+      <div class="form-group">
+        <label>Reverso (respuesta / traducción)</label>
+        <textarea id="inputBack" rows="3" placeholder="ej: Fotosíntesis — proceso por el cual..."></textarea>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Mazo</label>
+        <select id="deckSelect"></select>
+        <div class="new-deck-row">
+          <input type="text" id="newDeckInput" placeholder="Nuevo mazo...">
+          <button class="btn-secondary" onclick="createDeck()">+ Crear</button>
+        </div>
+      </div>
+      <div class="form-group" style="justify-content:flex-end">
+        <button class="btn-primary" onclick="addCard()">Agregar tarjeta →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIST -->
+  <div class="view" id="view-list">
+    <div class="list-controls">
+      <input type="text" id="searchInput" placeholder="Buscar tarjetas..." oninput="renderList()">
+      <select id="filterDeck" onchange="renderList()">
+        <option value="">Todos los mazos</option>
+      </select>
+    </div>
+    <div class="cards-list" id="cardsList"></div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';  // same origin
+let studyQueue = [], studyIndex = 0, correct = 0, wrong = 0;
+let isFlipped = false, activeDeckId = null;
+let allDecks = [];
+
+// ── API helpers ──────────────────────────────────────────────
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Error desconocido' }));
+    throw new Error(err.detail || 'Error');
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+// ── Stats ────────────────────────────────────────────────────
+async function updateStats() {
+  const [decks, cards] = await Promise.all([
+    api('/api/decks/'),
+    api('/api/cards/'),
+  ]);
+  allDecks = decks;
+  document.getElementById('headerStats').textContent =
+    `${cards.length} tarjeta${cards.length !== 1 ? 's' : ''} · ${decks.length} mazo${decks.length !== 1 ? 's' : ''}`;
+  return { decks, cards };
+}
+
+// ── Views ────────────────────────────────────────────────────
+function switchView(name, btn) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'study') initStudy();
+  if (name === 'list') renderList();
+  if (name === 'add') loadDeckSelects();
+}
+
+// ── Study ────────────────────────────────────────────────────
+async function initStudy() {
+  const decks = await api('/api/decks/');
+  allDecks = decks;
+  renderDeckSelector(decks);
+  await startSession();
+}
+
+function renderDeckSelector(decks) {
+  const el = document.getElementById('deckSelector');
+  el.innerHTML = [
+    `<button class="deck-btn ${activeDeckId === null ? 'active' : ''}" onclick="setDeck(null)">Todos</button>`,
+    ...decks.map(d => `<button class="deck-btn ${activeDeckId === d.id ? 'active' : ''}" onclick="setDeck(${d.id})">${esc(d.name)}</button>`)
+  ].join('');
+}
+
+async function setDeck(id) {
+  activeDeckId = id;
+  renderDeckSelector(allDecks);
+  await startSession();
+}
+
+async function startSession() {
+  const url = '/api/cards/study' + (activeDeckId ? `?deck_id=${activeDeckId}` : '');
+  studyQueue = await api(url);
+  studyIndex = 0; correct = 0; wrong = 0; isFlipped = false;
+  renderCard();
+}
+
+function renderCard() {
+  const area = document.getElementById('studyArea');
+  const total = studyQueue.length;
+  const pct = total === 0 ? 0 : (studyIndex / total * 100);
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = `${studyIndex} / ${total}`;
+
+  if (total === 0) {
+    area.innerHTML = `<div class="no-cards">No hay tarjetas en este mazo.<br>Agregá algunas en <em>[ agregar ]</em>.</div>`;
+    return;
+  }
+
+  if (studyIndex >= total) {
+    const pct = Math.round(correct / total * 100);
+    area.innerHTML = `
+      <div class="session-done">
+        <h2>${pct >= 80 ? '¡Excelente!' : pct >= 50 ? '¡Buen trabajo!' : 'Seguí practicando'}</h2>
+        <div class="session-score">${correct} correctas · ${wrong} incorrectas · ${pct}% de acierto</div>
+        <button class="btn-primary" onclick="startSession()">Repetir sesión</button>
+      </div>`;
+    document.getElementById('progressFill').style.width = '100%';
+    document.getElementById('progressLabel').textContent = `${total} / ${total}`;
+    return;
+  }
+
+  const card = studyQueue[studyIndex];
+  isFlipped = false;
+  area.innerHTML = `
+    <div class="card-scene" onclick="flipCard()" id="cardScene">
+      <div class="card-inner" id="cardInner">
+        <div class="card-face">
+          <div class="card-label">Concepto</div>
+          <div class="card-content">${esc(card.front)}</div>
+          <div class="card-hint">click para revelar</div>
+        </div>
+        <div class="card-face card-back">
+          <div class="card-label">Respuesta</div>
+          <div class="card-content">${esc(card.back)}</div>
+          <div class="card-hint">${esc(card.deck_name)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="study-actions">
+      <button class="action-btn btn-wrong" onclick="markCard(false)">✗ No sabía</button>
+      <button class="action-btn btn-flip" onclick="flipCard()">↻ Girar</button>
+      <button class="action-btn btn-right" onclick="markCard(true)">✓ Sabía</button>
+    </div>`;
+}
+
+function flipCard() {
+  isFlipped = !isFlipped;
+  document.getElementById('cardInner')?.classList.toggle('flipped', isFlipped);
+}
+
+function markCard(ok) {
+  if (ok) correct++; else wrong++;
+  studyIndex++;
+  renderCard();
+}
+
+// ── Add card ─────────────────────────────────────────────────
+async function addCard() {
+  const front = document.getElementById('inputFront').value.trim();
+  const back = document.getElementById('inputBack').value.trim();
+  const deck_id = parseInt(document.getElementById('deckSelect').value);
+  if (!front || !back) { toast('Completá frente y reverso', true); return; }
+  try {
+    await api('/api/cards/', { method: 'POST', body: JSON.stringify({ front, back, deck_id }) });
+    document.getElementById('inputFront').value = '';
+    document.getElementById('inputBack').value = '';
+    await updateStats();
+    toast('Tarjeta agregada ✓');
+  } catch(e) { toast(e.message, true); }
+}
+
+async function createDeck() {
+  const name = document.getElementById('newDeckInput').value.trim();
+  if (!name) return;
+  try {
+    await api('/api/decks/', { method: 'POST', body: JSON.stringify({ name }) });
+    document.getElementById('newDeckInput').value = '';
+    await updateStats();
+    await loadDeckSelects();
+    toast(`Mazo "${name}" creado ✓`);
+  } catch(e) { toast(e.message, true); }
+}
+
+async function loadDeckSelects() {
+  const decks = await api('/api/decks/');
+  allDecks = decks;
+  const sel = document.getElementById('deckSelect');
+  if (sel) sel.innerHTML = decks.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  const fsel = document.getElementById('filterDeck');
+  if (fsel) {
+    fsel.innerHTML = '<option value="">Todos los mazos</option>' +
+      decks.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  }
+}
+
+// ── List ─────────────────────────────────────────────────────
+async function renderList() {
+  await loadDeckSelects();
+  const search = document.getElementById('searchInput')?.value || '';
+  const deckId = document.getElementById('filterDeck')?.value || '';
+  const list = document.getElementById('cardsList');
+
+  let url = '/api/cards/?';
+  if (search) url += `search=${encodeURIComponent(search)}&`;
+  if (deckId) url += `deck_id=${deckId}`;
+
+  const cards = await api(url);
+
+  if (!cards.length) {
+    list.innerHTML = `<div class="empty-state">No hay tarjetas${search ? ' que coincidan' : ''}.</div>`;
+    return;
+  }
+
+  list.innerHTML = cards.map(c => `
+    <div class="card-item">
+      <div class="card-item-front">${esc(c.front)}</div>
+      <div class="card-item-back">${esc(c.back)}</div>
+      <div class="card-deck-tag">${esc(c.deck_name)}</div>
+      <button class="btn-delete" onclick="deleteCard(${c.id})">×</button>
+    </div>`).join('');
+}
+
+async function deleteCard(id) {
+  try {
+    await api(`/api/cards/${id}`, { method: 'DELETE' });
+    await updateStats();
+    renderList();
+    toast('Tarjeta eliminada');
+  } catch(e) { toast(e.message, true); }
+}
+
+// ── Utils ─────────────────────────────────────────────────────
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function toast(msg, error = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.toggle('error', error);
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('view-study').classList.contains('active')) return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); flipCard(); }
+  if (e.key === 'ArrowRight') markCard(true);
+  if (e.key === 'ArrowLeft') markCard(false);
+});
+
+// Init
+updateStats().then(() => loadDeckSelects());
+initStudy();
+</script>
+</body>
+</html>
